@@ -82,7 +82,9 @@ TODO.md
 NOTES.md
 
 # Claude AI
-.claude/
+# Personal files (settings.local.json) stay ignored; shared agents are tracked.
+.claude/*
+!.claude/agents/
 
 # Database files
 *.sqlite
@@ -167,4 +169,5 @@ $RECYCLE.BIN/
 .Trash-*
 .nfs*
 
+# API working notes
 apps/api/docs/

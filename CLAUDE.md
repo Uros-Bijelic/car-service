@@ -1,31 +1,8 @@
-<!-- ===== CLAUDE.md =====
-
-# Project guide
-
-- `apps/web` owns the UI. 
-- `apps/api` owns server-side behavior and API endpoints.
-- `packages/` contains shared code used by both web and api.
-- Shared Zod schemas and TypeScript types should live in packages.
-- Do not duplicate shared validation schemas or types in apps/web or apps/api.
-- Before proposing a change, trace the current flow and find a similar feature.
-  If an API contract changes, check its callers and the relevant tests.
-- Use the package manager and scripts defined in this repository.
-- Keep each change focused on one behavior that can be checked independently.
-- In learning mode, give me a hint first and wait before writing code.
-- When I request a code review, use `code-reviewer`. Pass the goal, review
-  scope, base ref for a branch review and plan path if I provided one.
-- Keep secrets and production data out of prompts, fixtures and logs.
-
-## Verified commands
-
-- Dev: `pnpm dev`
-- Build: `pnpm build`
-- Lint: `pnpm lint`
-- Typecheck: `pnpm typecheck`
-- Tests: `pnpm test` -->
-
-
 # Project Guide
+
+## Project Overview
+
+- This is Car Service full stack project built with React.js and Node.js
 
 ## Monorepo Structure
 
@@ -56,12 +33,15 @@
 - This project uses pnpm.
 - Always use pnpm for package management.
 - Never use npm or yarn.
-- Prefer running scripts through the root workspace when available.
+- Run package scripts with `pnpm --filter backend <script>` or `pnpm --filter frontend <script>`. The root has no real scripts.
 
 ## Development Guidelines
 
 - Before implementing a feature, inspect the existing code.
 - Look for similar implementations before creating new ones.
+- Before proposing a change, trace the current flow and find a similar feature.
+  If an API contract changes, check its callers and the relevant tests.
+- In learning mode, give me a hint first and wait before writing code.
 - Keep changes focused and avoid unrelated refactoring.
 - Follow existing naming conventions and project architecture.
 - Use TypeScript types instead of `any` whenever possible.
@@ -70,6 +50,7 @@
 
 - When I request a code review, use the `code-reviewer` agent.
 - Follow the review instructions defined in `.claude/agents/code-reviewer.md`.
+- Pass it the goal, the review scope, the base ref (for a branch review) and the plan path if there is one.
 
 ## Security
 
@@ -81,3 +62,11 @@
 - Use `@packages/*` as the namespace for internal workspace packages.
 - Do not use `@repo/*` for internal packages.
 - Keep package names consistent across package.json files and imports.
+
+## Feature plans
+
+- When I ask for a feature plan, use the sections in
+  `docs/plans/_template.md`.
+- After I approve the plan, save it as `docs/plans/<feature-name>.md`.
+- Implement one step at a time and tick its checkbox once its check passes.
+- When I ask for a review, pass that plan's path to `code-reviewer`.
