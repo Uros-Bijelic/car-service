@@ -148,7 +148,7 @@ Run commands from the repo root. "(you)" marks checks only you can run.
 
 ### 6. Migrate once per run, reset before each test
 
-- [ ] `tests/global-setup.ts`, registered as `test.globalSetup`. It runs once, in the main Vitest process. It calls `assertTestDatabase(testEnv.DATABASE_URL)`, then `migrate()` from `drizzle-orm/node-postgres/migrator` with `migrationsFolder: './drizzle'`, and then closes its pool. It must import `testEnv` itself: `setup.ts` runs in the test workers, so the `process.env` values it sets never reach this process. Check: the run passes, and `docker compose -f apps/api/docker-compose.test.yml exec postgres-test psql -U postgres -d car_service_test -c '\d users'` lists `role`.
+- [x] `tests/global-setup.ts`, registered as `test.globalSetup`. It runs once, in the main Vitest process. It calls `assertTestDatabase(testEnv.DATABASE_URL)`, then `migrate()` from `drizzle-orm/node-postgres/migrator` with `migrationsFolder: './drizzle'`, and then closes its pool. It must import `testEnv` itself: `setup.ts` runs in the test workers, so the `process.env` values it sets never reach this process. Check: the run passes, and `docker compose -f apps/api/docker-compose.test.yml exec postgres-test psql -U postgres -d car_service_test -c '\d users'` lists `role`.
 - [ ] `tests/helpers/db.ts` exports two helpers:
   - `resetDatabase()` calls `assertTestDatabase(env.DATABASE_URL)`, then `db.delete(users)`; foreign-key cascades clear the other tables.
   - `closeDatabase()` calls `db.$client.end()`.
