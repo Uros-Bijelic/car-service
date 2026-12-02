@@ -125,10 +125,10 @@ Run commands from the repo root. "(you)" marks checks only you can run.
 
 ### 4. Test database in Docker
 
-- [ ] Add `apps/api/docker-compose.test.yml` with a service `postgres-test`:
+- [x] Add `apps/api/docker-compose.test.yml` with a service `postgres-test`:
   - image `postgres:17-alpine`. Pin version 17, because the data path below changed in 18;
   - `POSTGRES_DB=car_service_test`, with user and password `postgres`;
-  - ports `5433:5432`;
+  - ports `127.0.0.1:5433:5432`, so the DB is reachable only from your own machine;
   - `tmpfs` on `/var/lib/postgresql/data`, so data lives in memory and the DB is empty on every start;
   - a healthcheck with `pg_isready`.
 
@@ -416,6 +416,83 @@ The test proves the setup works. It sends `GET /health` to `app` and expects `20
 - **`request(app)`** is supertest. It starts the app on a random port and returns a promise, so you `await` it. You don't run `pnpm dev`.
 - **`toBe` vs `toEqual`.** `toBe` compares with `===`, which suits numbers and strings such as a status code. `toEqual` compares objects by content, which suits `response.body`. Two separate objects with the same content are never `===`.
 - **See it fail once.** Change `200` to `201`, run the test and read the failure message, which shows the expected and the received value. Then change it back.
+
+### Step 4: a throwaway Postgres in Docker
+
+**Why the tests need their own database.** The register tests write real rows, and `resetDatabase()` (step 6) deletes all users before each test. That can never happen on the hosted dev database. A local, disposable database also gives every run a clean start, works offline, costs nothing and is fast, because there's no network round trip.
+
+**What Docker is.**
+
+| Term | Meaning |
+|---|---|
+| Image | A read-only package: a program plus everything it needs. Here it's Postgres 17 on Alpine Linux. It's downloaded once from Docker Hub and cached on your machine. |
+| Container | A running instance of an image: an isolated process with its own filesystem and network. It starts in seconds and is much lighter than a virtual machine, because it shares your computer's kernel. Think of the image as the installer and the container as the running program. |
+| Docker Compose | A YAML file that describes containers, so one command starts or stops them. `docker-compose.test.yml` is the recipe for the test database. |
+
+**How the pieces fit together:**
+
+```
+your machine
+├─ pnpm test  (Vitest + supertest + your app code)
+│     │  connects to postgresql://postgres:postgres@127.0.0.1:5433/car_service_test
+│     ▼
+│  127.0.0.1:5433 ──port mapping──▶ container "postgres-test"
+│                                    Postgres listens on 5432 inside it
+│                                    its files live in RAM (tmpfs)
+└─ hosted dev database: never contacted by the tests
+```
+
+**The compose file, line by line** (`apps/api/docker-compose.test.yml`):
+
+```yaml
+services:
+    postgres-test:
+        image: postgres:17-alpine
+        environment:
+            POSTGRES_USER: postgres
+            POSTGRES_PASSWORD: postgres
+            POSTGRES_DB: car_service_test
+        ports:
+            - '127.0.0.1:5433:5432'
+        tmpfs:
+            - /var/lib/postgresql/data
+        healthcheck:
+            test: ['CMD-SHELL', 'pg_isready -U postgres -d car_service_test']
+            interval: 2s
+            timeout: 3s
+            retries: 15
+```
+
+| Setting | What it does | Why |
+|---|---|---|
+| `image: postgres:17-alpine` | The official Postgres image, small Alpine variant | Pinned to 17, because version 18 moved the data folder and the `tmpfs` line depends on it |
+| `environment` | On first start the image creates this user, password and database | They match `DATABASE_URL` in `tests/test-env.ts`. They are throwaway credentials for a container that exists only on your machine, so committing them is fine |
+| `ports: '127.0.0.1:5433:5432'` | `host-address:host-port:container-port` | Postgres always listens on 5432 inside the container. Host port 5433 avoids clashing with a Postgres on 5432. The `127.0.0.1` prefix keeps it unreachable from the network. Keep the quotes, because YAML can misread bare `a:b` numbers |
+| `tmpfs` | The database files live in RAM instead of on disk | When the container is removed, the data is gone, so every start is an empty database. It's also faster |
+| `healthcheck` | Runs `pg_isready` every 2 seconds | Postgres needs a few seconds to start. The healthcheck tells Docker when it accepts connections, so tests don't start too early and fail with `ECONNREFUSED` |
+
+**Commands.** Scripts run inside `apps/api`, so the `-f` path has no folder prefix. From the repo root, use `apps/api/docker-compose.test.yml`.
+
+| Command | What it does |
+|---|---|
+| `pnpm --filter backend test:db:up` | Starts the container in the background (`up -d`). The first time it downloads the image. `--wait` returns only once the healthcheck passes |
+| `pnpm --filter backend test:db:down` | Stops and removes the container. All data is gone |
+| `docker compose -f apps/api/docker-compose.test.yml ps` | Shows the status. You want `healthy` |
+| `docker compose -f apps/api/docker-compose.test.yml exec postgres-test psql -U postgres -d car_service_test` | Opens a SQL shell inside the container |
+| `docker compose -f apps/api/docker-compose.test.yml logs postgres-test` | Shows the Postgres log, useful when `up` fails |
+
+**Typical workflow.** Run `test:db:up` once when you start working. Run `pnpm test` as often as you like. The container keeps running between runs, and the tests clear their own data (step 6). Run `test:db:down` when you finish.
+
+**Verified on 2026-12-02.** Created a table, ran `test:db:down` then `test:db:up`, and the table was gone. The status showed `Up ... (healthy)` and the port mapping `127.0.0.1:5433->5432/tcp`.
+
+| You see | Usual cause |
+|---|---|
+| `permission denied while trying to connect to the Docker daemon` | Docker isn't running, or your user isn't allowed to use it |
+| `port is already allocated` or `address already in use` | Something else uses port 5433. Stop it, or change the host port in both the compose file and `testEnv.DATABASE_URL` |
+| `ECONNREFUSED 127.0.0.1:5433` in a test run | The container isn't running. Run `test:db:up` |
+| `up --wait` fails with `unhealthy` | Read `logs postgres-test` |
+
+The container is named `api-postgres-test-1`, from the folder name (`api`), the service name and a counter.
 
 ### Mistakes caught so far
 
