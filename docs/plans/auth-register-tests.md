@@ -98,8 +98,8 @@ Run commands from the repo root. "(you)" marks checks only you can run.
 
 ### 2. Install and configure Vitest
 
-- [ ] `pnpm --filter backend add -D vitest vite supertest @types/supertest`. Vitest 5 lists `vite` as a peer dependency, so it has to be installed too. Add the scripts `"test": "vitest run"` and `"test:watch": "vitest"`. Check: `pnpm --filter backend exec vitest --version` prints 5.x.
-- [ ] Add `apps/api/vitest.config.ts` with:
+- [x] `pnpm --filter backend add -D vitest vite supertest @types/supertest`. Vitest 5 lists `vite` as a peer dependency, so it has to be installed too. Add the scripts `"test": "vitest run"` and `"test:watch": "vitest"`. Check: `pnpm --filter backend exec vitest --version` prints 5.x.
+- [x] Add `apps/api/vitest.config.ts` with:
   - `resolve: { tsconfigPaths: true }`, as in `apps/web/vite.config.ts`;
   - `test.include: ['tests/**/*.test.ts']`;
   - `test.fileParallelism: false`, because all test files share one DB.
@@ -108,7 +108,7 @@ Run commands from the repo root. "(you)" marks checks only you can run.
 
 ### 3. Test env, mocks and a smoke test (no DB yet)
 
-- [ ] `tests/test-env.ts` exports `testEnv`, with fake, test-only values for every key in `env.ts`:
+- [x] `tests/test-env.ts` exports `testEnv`, with fake, test-only values for every key in `env.ts`:
   - `NODE_ENV=test` and `PORT=0`
   - `DATABASE_URL=postgresql://postgres:postgres@127.0.0.1:5433/car_service_test`
   - two made-up JWT secrets of at least 44 chars, and both expiry values
@@ -116,11 +116,11 @@ Run commands from the repo root. "(you)" marks checks only you can run.
   - `REDIS_URL=rediss://127.0.0.1:6380`, which is never contacted
 
   The file also exports `assertTestDatabase(url)`. It throws unless the host is `127.0.0.1` or `localhost` and the database name ends in `_test`.
-- [ ] `tests/setup.ts`, registered as `test.setupFiles` so it runs before each test file:
+- [x] `tests/setup.ts`, registered as `test.setupFiles` so it runs before each test file:
   - copy `testEnv` into `process.env`;
   - `vi.mock('@/lib/redis.js')` with `get` and `set` stubs;
   - `vi.mock('@/middleware/rate-limiter.js')` with pass-through `authLimiter` and `generalLimiter`.
-- [ ] `tests/health.test.ts` (H1). Check: `pnpm --filter backend test` → 1 passed, and "Redis connected" doesn't appear in the output.
+- [x] `tests/health.test.ts` (H1). Check: `pnpm --filter backend test` → 1 passed, and "Redis connected" doesn't appear in the output.
 - Hint: `vi.mock` factories are hoisted above all imports, so they can't use variables declared in the file. Build the pass-through handler inside the factory. `import type { RequestHandler } from 'express'` is fine, because type imports are erased. Keep `src/` imports out of `setup.ts`; otherwise `env.ts` runs before the values are set.
 
 ### 4. Test database in Docker
@@ -202,6 +202,233 @@ Run commands from the repo root. "(you)" marks checks only you can run.
 3. `pnpm --filter backend typecheck` and `pnpm --filter backend lint`.
 4. (you) Start the API and web dev servers and register one account in the browser.
 5. `pnpm --filter backend test:db:down`
+
+## Learning notes (steps done so far)
+
+A reference for you, written while working through the steps. It isn't part of the review checklist: `code-reviewer` should judge the checkboxes and acceptance criteria above. Each finished step gets a section here.
+
+### Words you'll meet
+
+| Word | Meaning |
+|---|---|
+| Test runner | Vitest. It finds test files, runs them and prints the results. |
+| Integration test | Runs several real layers together. Here: validation → service → repository → real Postgres. The opposite is a unit test, which checks one function in isolation. |
+| Mock | A fake that replaces a real module during tests. Here: Redis and the rate limiters. |
+| Spy | A function that records how it was called, made with `vi.fn()`. It can also return a fixed value. |
+| Setup file | Runs before **every** test file (`test.setupFiles`). Used for env values and mocks. |
+| Global setup | Runs **once per run**, in the main process (`test.globalSetup`). Used in step 6 to migrate the DB. |
+| Glob | A file pattern such as `tests/**/*.test.ts`. |
+| Hoisting | Vitest moves `vi.mock(...)` calls to the top of the file, above the imports. |
+
+### Step 1: build the app, don't start it
+
+Importing a file must not start anything. Tests import the app, so building it and starting it live in two files.
+
+```ts
+// src/app.ts: builds the app and exports it. It never listens.
+const app: Express = express();
+// ... middleware and routes ...
+export { app };
+
+// src/server.ts: the only file that starts listening.
+import { env } from '@/env.js';
+import { app } from './app.js';
+
+const PORT = env.PORT || 8080;
+
+app.listen(PORT, () => {
+    console.log(`Server running on port ${PORT}`);
+});
+```
+
+- `pnpm dev` runs `server.ts` (`"dev": "tsx watch --env-file=.env src/server.ts"`).
+- Tests import `app` from `app.ts`. supertest starts it on a random free port for each request, so a test never clashes with your running dev server.
+- In a project that compiles to ES modules, imports need the `.js` extension even though the files are `.ts`.
+
+### Step 2: tools and config
+
+| Package | What it does |
+|---|---|
+| `vitest` | The test runner. |
+| `vite` | Peer dependency of Vitest 5. Vitest uses it to load your TypeScript files. |
+| `supertest` | Sends HTTP requests to your `app` object without a running server. |
+| `@types/supertest` | TypeScript types for supertest. |
+
+All four are dev dependencies (`-D`), because only development and testing need them. Scripts: `"test": "vitest run"` runs once and exits, `"test:watch": "vitest"` stays open and re-runs on save.
+
+```ts
+// apps/api/vitest.config.ts
+import { defineConfig } from 'vitest/config';
+
+export default defineConfig({
+    resolve: {
+        tsconfigPaths: true // makes "@/..." imports work in tests
+    },
+    test: {
+        include: ['tests/**/*.test.ts'], // which files are tests
+        fileParallelism: false, // test files run one after another (shared DB)
+        setupFiles: ['tests/setup.ts'] // runs before every test file
+    }
+});
+```
+
+**Glob syntax.** `*` matches any characters inside one path segment (never across a `/`). `**` matches any number of folders, including none. `?` matches one character.
+
+| Path | `tests/*/*.test.ts` | `tests/**/*.test.ts` |
+|---|---|---|
+| `tests/health.test.ts` | no | yes |
+| `tests/auth/register.test.ts` | yes | yes |
+| `tests/auth/deep/x.test.ts` | no | yes |
+| `tests/helpers/db.ts` | no | no (not `.test.ts`) |
+
+Helper files like `tests/helpers/db.ts` aren't named `.test.ts`, so Vitest never tries to run them as tests.
+
+**Why tsconfig `include` lists `tests/**/*` and `vitest.config.ts`.** ESLint's typed linting only accepts files that the tsconfig includes. Otherwise lint fails with `The file was not found in any of the provided project(s)`.
+
+### Step 3: env values, mocks and the first test
+
+**Why this step exists.** Importing `app.ts` pulls in three things that don't belong in a test:
+
+1. `env.ts` reads `process.env` on import and calls `process.exit(1)` if a value is missing or invalid.
+2. `lib/redis.ts` connects to a real Redis at import time.
+3. `middleware/rate-limiter.ts` builds stores on that Redis and allows only 10 register requests per 15 minutes.
+
+So the tests need fake env values, a fake Redis and limiters that let everything through.
+
+#### `tests/test-env.ts`: fake env values and the safety guard
+
+```ts
+export const testEnv = {
+    NODE_ENV: 'test',
+    PORT: '0',
+    DATABASE_URL:
+        'postgresql://postgres:postgres@127.0.0.1:5433/car_service_test',
+    JWT_ACCESS_SECRET: '<fake, at least 44 characters>',
+    JWT_REFRESH_SECRET: '<a different fake, at least 44 characters>',
+    JWT_ACCESS_EXPIRY: '15m',
+    JWT_REFRESH_EXPIRY: '7d',
+    SALT_ROUNDS: '10',
+    REDIS_URL: 'rediss://127.0.0.1:6380'
+};
+
+export const assertTestDatabase = (url: string) => {
+    const { hostname, pathname } = new URL(url);
+    const dbName = pathname.slice(1); // "/car_service_test" -> "car_service_test"
+
+    if (hostname !== 'localhost' && hostname !== '127.0.0.1') {
+        throw new Error(`Refusing to run: "${hostname}" is not a local host`);
+    }
+
+    if (!dbName.endsWith('_test')) {
+        throw new Error(
+            `Refusing to run: database "${dbName}" does not end with "_test"`
+        );
+    }
+};
+```
+
+- Every value in `process.env` is a string, which is why `PORT` is `'0'` and not `0`.
+- `env.ts` requires the JWT secrets to be at least 44 characters. The fake values only need to be long enough.
+- `SALT_ROUNDS: '10'` is the lowest value `env.ts` accepts. bcrypt is deliberately slow, so the lowest value keeps the suite fast.
+
+**Anatomy of a connection string:**
+
+```
+postgresql://postgres:postgres@127.0.0.1:5433/car_service_test
+│            │        │        │         │    └─ database name   (pathname without the leading "/")
+│            │        │        │         └─ port
+│            │        │        └─ hostname: which machine
+│            │        └─ password
+│            └─ user
+└─ protocol
+```
+
+- `new URL(url).hostname` is only the machine (`127.0.0.1`). `host` also includes the port, so `host` would be `127.0.0.1:5433`. Use `hostname`.
+- `env.ts` checks that the **whole string** starts with `postgresql://`. That is a different check from the hostname one.
+- `?sslmode=...` at the end isn't part of `pathname`, so it never affects the guard.
+
+**Why the guard exists.** `resetDatabase()` (step 6) deletes every user before each test. The guard refuses to run unless the database is local **and** its name ends in `_test`. Each check catches a different mistake: the host check catches a remote database such as a hosted dev one, and the name check catches another local database that isn't the test one.
+
+| URL | Result |
+|---|---|
+| `postgresql://postgres:postgres@127.0.0.1:5433/car_service_test` | passes |
+| `postgresql://postgres:postgres@localhost:5433/car_service_test` | passes |
+| `postgresql://postgres:postgres@127.0.0.1:5433/car_service` | throws (name doesn't end in `_test`) |
+| `postgresql://user:pw@some-host.example.com:5432/car_service_test` | throws (host isn't local) |
+
+**Your dev database is never touched.** The tests use the URL hardcoded in `test-env.ts`, not the one in `.env`. If a connection string from `.env` ever reached the guard, it would throw. Never paste a connection string into chat, a doc or a commit. To check a URL without printing the password, run `node --env-file=.env -e "const u = new URL(process.env.DATABASE_URL); console.log(u.hostname, u.pathname.slice(1))"` in `apps/api`.
+
+#### `tests/setup.ts`: env values and mocks
+
+```ts
+import { vi } from 'vitest';
+import { testEnv } from './test-env.js';
+import type { NextFunction, Request, Response } from 'express';
+
+Object.assign(process.env, testEnv);
+
+vi.mock('@/lib/redis.js', () => ({
+    redis: {
+        get: vi.fn().mockResolvedValue(null),
+        set: vi.fn().mockResolvedValue('OK')
+    }
+}));
+
+vi.mock('@/middleware/rate-limiter.js', () => {
+    const passThrough = (_req: Request, _res: Response, next: NextFunction) => {
+        next();
+    };
+
+    return { authLimiter: passThrough, generalLimiter: passThrough };
+});
+```
+
+- **`Object.assign(process.env, testEnv)`** copies every test value into `process.env`. It runs before the test file's imports, so `env.ts` finds everything it needs. The `dotenv/config` import in `db.ts` loads `.env` but never overrides values that are already set, so your real values stay unused.
+- **Don't import anything from `src/` in this file.** It would run `env.ts` before the values are copied.
+- **`vi.mock(path, factory)`** replaces the module at `path` with whatever `factory` returns. The returned object must have the same export names as the real module.
+- **Redis mock.** `vi.fn()` makes a spy function and `.mockResolvedValue(null)` makes it return a promise of `null`. For `get`, `null` means "key not found", which is what the real Redis returns for a token that isn't blacklisted. Register never reads from Redis, so these stubs are enough.
+- **Limiter mock.** An Express middleware is `(req, res, next) => ...`. Calling `next()` lets the request through. Both names must be exported, because `app.ts` imports both. A missing one makes `app.use(undefined)` throw.
+- **Hoisting.** Vitest moves `vi.mock` calls above the imports so the fake is registered before any real module loads. A factory therefore can't use variables from the rest of the file, which is why `passThrough` is created inside it. The `import type` line is fine, because type imports are erased.
+- **`setupFiles` vs `globalSetup`.** `setup.ts` runs in the test workers before each test file. It's the right place for mocks and `process.env`. Step 6's `global-setup.ts` runs once in the main process and can't see these values, so it imports `testEnv` itself.
+- **Exception.** The optional rate-limit test (step 11) brings the real limiters back for one file with `vi.unmock('@/middleware/rate-limiter.js')`.
+
+#### `tests/health.test.ts`: the smoke test
+
+```ts
+import request from 'supertest';
+import { describe, expect, it } from 'vitest';
+import { app } from '@/app.js';
+
+describe('GET /health', () => {
+    it('returns 200 and the message: API works', async () => {
+        const response = await request(app).get('/health');
+
+        expect(response.status).toBe(200);
+        expect(response.body).toEqual({ message: 'API works' });
+    });
+});
+```
+
+The test proves the setup works. It sends `GET /health` to `app` and expects `200` with `{ message: 'API works' }`. A passing run with no "Redis connected" line in the output means the mocks work.
+
+- **Arrange, Act, Assert.** A test prepares what it needs (nothing here), does one thing (`request(app).get('/health')`) and checks the result (`expect(...)`).
+- **`describe`** groups tests under a label. **`it`** is one test, named as a sentence about behavior.
+- **`request(app)`** is supertest. It starts the app on a random port and returns a promise, so you `await` it. You don't run `pnpm dev`.
+- **`toBe` vs `toEqual`.** `toBe` compares with `===`, which suits numbers and strings such as a status code. `toEqual` compares objects by content, which suits `response.body`. Two separate objects with the same content are never `===`.
+- **See it fail once.** Change `200` to `201`, run the test and read the failure message, which shows the expected and the received value. Then change it back.
+
+### Mistakes caught so far
+
+| What happened | Cause | Fix |
+|---|---|---|
+| Lint: `The file was not found in any of the provided project(s)` | `vitest.config.ts` wasn't in tsconfig `include` | Add `"vitest.config.ts"` and `"tests/**/*"` to `include` |
+| Vitest wouldn't find `tests/health.test.ts` | Glob `tests/*/*.test.ts` allows exactly one folder level | Use `tests/**/*.test.ts` |
+| Guard rejected every URL | `host` includes the port (`127.0.0.1:5433`) | Use `hostname` |
+| Guard rejected the correct database | The `_test` check was missing its `!` | `if (!dbName.endsWith('_test'))` |
+| Error message printed `${hostname}` literally | Single quotes don't fill in `${...}` | Use backticks |
+| `Invalid URL` | `DATABASE_URL` had no protocol, user or password | Use the full `postgresql://...` string |
+| `env.ts` would exit with "Must be 44 chars long" | The fake secrets had 40 characters | Make them at least 44 |
+| `No test suite found in file` | The test file was empty, with no `it(...)` | Write at least one test |
 
 ## Tips for your first tests
 

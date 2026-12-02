@@ -1,6 +1,11 @@
 {
     // Visit https://aka.ms/tsconfig to read more about this file
-    "include": ["src/**/*", "drizzle.config.ts"],
+    "include": [
+        "src/**/*",
+        "drizzle.config.ts",
+        "vitest.config.ts",
+        "tests/**/*"
+    ],
     "extends": "../../packages/tsconfig.base.json",
     "compilerOptions": {
         // File Layout
