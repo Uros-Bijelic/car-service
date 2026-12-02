@@ -136,7 +136,7 @@ Run commands from the repo root. "(you)" marks checks only you can run.
 
 ### 5. Restore migration 0002
 
-- [ ] Restore the migration in three moves:
+- [x] Restore the migration in three moves:
   1. Remove the `0002_purple_famine` entry from `drizzle/meta/_journal.json`, keeping the JSON valid (mind the comma). Note its `when` value: `1779280689694`.
   2. Run `pnpm --filter backend db:generate --name purple_famine`.
   3. Set the new entry's `when` back to `1779280689694`.
@@ -144,7 +144,7 @@ Run commands from the repo root. "(you)" marks checks only you can run.
   Keeping the same `when` matters. drizzle's migrator only applies migrations newer than the last one recorded in the database, so a DB that already ran the original `0002` skips it.
 
   Check: `0002_purple_famine.sql` holds only `CREATE TYPE "public"."user_roles" …` and `ALTER TABLE "users" ADD COLUMN "role" …`. `git diff apps/api/drizzle/meta/_journal.json` is empty. Running `db:generate` again reports no schema changes.
-- [ ] Check (you, read-only, in the dev DB's SQL console): `select id, created_at from drizzle.__drizzle_migrations order by created_at;` returns 3 rows, and the last one has `created_at = 1779280689694`. If there are only 2 rows, stop and see Open decision 5.
+- [x] Check (you, read-only, in the dev DB's SQL console): `select id, created_at from drizzle.__drizzle_migrations order by created_at;` returns 3 rows, and the last one has `created_at = 1779280689694`. If there are only 2 rows, stop and see Open decision 5.
 
 ### 6. Migrate once per run, reset before each test
 
@@ -494,6 +494,149 @@ services:
 
 The container is named `api-postgres-test-1`, from the folder name (`api`), the service name and a counter.
 
+### Step 5: restore the missing migration
+
+**How drizzle decides what to run.** Migrations live in three places that have to agree:
+
+| Place | What it holds |
+|---|---|
+| `drizzle/000N_name.sql` | The SQL to run |
+| `drizzle/meta/_journal.json` | The ordered list of migrations. Each entry has a `tag` (the file name) and a `when` (a timestamp in milliseconds) |
+| `drizzle/meta/000N_snapshot.json` | A picture of the schema after that migration. `db:generate` compares it with `schema.ts` to work out what's new |
+
+The database records every applied migration in `drizzle.__drizzle_migrations`, with `created_at` equal to the journal's `when`. `migrate()` applies every journal entry whose `when` is **newer than the latest `created_at` in the database**. It compares only timestamps, not names or hashes.
+
+**The problem.** The journal listed `0002_purple_famine` (the `user_roles` enum and `users.role`), but its `.sql` and snapshot were never committed. On an empty database, `migrate()` throws `No file ./drizzle/0002_purple_famine.sql found`, so the test database couldn't be built.
+
+**The fix.**
+
+1. Check the dev database first (read-only, in the SQL editor of the hosted database):
+
+   ```sql
+   select id, created_at from drizzle.__drizzle_migrations order by created_at;
+   ```
+
+   Expected: 3 rows, and the last `created_at` is `1779280689694`.
+2. Delete the `"idx": 2` entry from `_journal.json`. Remove the comma after the previous `}` as well, or the JSON is invalid.
+3. Rebuild the files from `schema.ts`. This command doesn't connect to any database:
+
+   ```bash
+   pnpm --filter backend db:generate --name purple_famine
+   ```
+
+   It creates `drizzle/0002_purple_famine.sql` and `drizzle/meta/0002_snapshot.json`, and adds a new journal entry. The SQL must be exactly:
+
+   ```sql
+   CREATE TYPE "public"."user_roles" AS ENUM('admin', 'customer', 'mechanic');--> statement-breakpoint
+   ALTER TABLE "users" ADD COLUMN "role" "user_roles" DEFAULT 'customer' NOT NULL;
+   ```
+4. Set the new entry's `when` back to the original value:
+
+   ```json
+   "when": 1779280689694,
+   ```
+
+**Why `when` must be restored.** The new entry gets the current time, which is newer than what the dev database has applied. The next migrate on dev would then try to run `CREATE TYPE "user_roles"` again and fail, because it already exists. With the original `when`, dev sees nothing new and skips it, while an empty database (the test one) applies it normally.
+
+**Checks:**
+- `git diff apps/api/drizzle/meta/_journal.json` is empty.
+- `git status` shows only two new files: the `.sql` and `0002_snapshot.json`.
+- Running `pnpm --filter backend db:generate` again prints `No schema changes, nothing to migrate`.
+
+**Rules:** never run `db:migrate` on the dev database for this plan (ask first), and never use `db:push`, which skips migration files. Step 6 applies the migrations only to the throwaway Docker database.
+
+**Gotcha: format on save.** After your edit, the journal differed from the committed one only in indentation (4 spaces instead of 2), because the editor ran Prettier with the repo's `tabWidth: 4`. The content was identical. `git restore apps/api/drizzle/meta/_journal.json` brought back the committed formatting. If it happens again, check with `git diff -w`, which ignores whitespace: if that diff is empty, only formatting changed. To stop it for good, you could list `apps/api/drizzle/meta` in a `.prettierignore`.
+
+### Step 6: migrate once per run, reset before each test
+
+**Why this step exists.** The Docker database from step 4 starts empty: it has no tables. The register tests need the `users` table, and each test needs it to hold no rows. Two jobs, two different moments:
+
+| Job | How often | Where it runs | File |
+|---|---|---|---|
+| Build the tables (apply migrations) | Once per `pnpm test` run | Main Vitest process (`globalSetup`) | `tests/global-setup.ts` |
+| Empty the `users` table | Before every single test | Test worker (`beforeEach`) | `tests/helpers/db.ts` |
+
+Migrating before every test would be slow and pointless: the tables don't change between tests. Emptying only once per run would let one test's data leak into the next (C1 creates a user, S1 would then fail with 409). That is why the plan keeps both jobs apart.
+
+**Where each file runs (the part that confuses most people).** Vitest has two kinds of processes:
+
+```
+main process                         test worker(s)
+├─ globalSetup (runs once)           ├─ setupFiles: tests/setup.ts  (sets process.env, mocks)
+│   process.env has NOT been         ├─ your test file + its imports
+│   touched by setup.ts              │   (@/app.js, @/db/db.js, @/env.js ...)
+```
+
+`setup.ts` fills `process.env` inside the workers only. The main process never sees those values. So `global-setup.ts` cannot use `@/env.js` or `@/db/db.js` (both read `process.env.DATABASE_URL`; `env.ts` would call `process.exit(1)`). It imports `testEnv` and builds its own connection from it.
+
+#### 6a. `tests/global-setup.ts`
+
+What it must do, in order:
+
+1. `assertTestDatabase(testEnv.DATABASE_URL)`. The guard runs first, so a wrong URL aborts before any connection is opened.
+2. Create its own `Pool` from `pg` with `connectionString: testEnv.DATABASE_URL`, and wrap it with `drizzle({ client: pool })`. No `schema` needed: migrating only runs SQL files.
+3. `await migrate(db, { migrationsFolder: './drizzle' })`, with `migrate` imported from `drizzle-orm/node-postgres/migrator`.
+4. `await pool.end()` so the process doesn't hang. Put it in a `finally`, so the pool closes even when `migrate` throws.
+
+Shape (fill in the bodies yourself):
+
+```ts
+export default async function setup() {
+    // 1. guard
+    // 2. pool + drizzle
+    try {
+        // 3. migrate
+    } finally {
+        // 4. close pool
+    }
+}
+```
+
+Notes:
+- Vitest calls the **default export** of a global setup file. A function (async is fine) is the simplest form.
+- `'./drizzle'` is relative to the folder you run Vitest from. `pnpm --filter backend test` runs inside `apps/api`, so it resolves to `apps/api/drizzle`. Running `vitest` from the repo root would break it.
+- `migrate()` applies every journal entry newer than the latest one recorded in `drizzle.__drizzle_migrations`. On a fresh DB that is all three. On a second run against the same container it does nothing, so it is safe to run on every `pnpm test`. This is where step 5 pays off: without the restored `0002` file, `migrate()` throws `No file ... found`.
+- Register it in `vitest.config.ts`, next to the other test options: `globalSetup: ['tests/global-setup.ts']`.
+
+**Check:** `pnpm --filter backend test:db:up`, then `pnpm --filter backend test` (health test still passes), then:
+
+```bash
+docker compose -f apps/api/docker-compose.test.yml exec postgres-test psql -U postgres -d car_service_test -c '\d users'
+```
+
+The table list must include a `role` column. If you see `Did not find any relation named "users"`, `globalSetup` isn't registered or didn't run.
+
+#### 6b. `tests/helpers/db.ts`
+
+Two small functions. These run in the **workers**, so here you can import the app's own `db` and `env`:
+
+| Helper | Does | Why |
+|---|---|---|
+| `resetDatabase()` | `assertTestDatabase(env.DATABASE_URL)`, then `await db.delete(users)` | Empties `users` before each test. The guard runs on every call, a second line of defence in case the env were ever wrong |
+| `closeDatabase()` | `await db.$client.end()` | Closes the connection pool, otherwise the run never ends (see the troubleshooting table) |
+
+Hints:
+- Imports you need: `db` from `@/db/db.js`, `users` from `@/db/schema.js`, `env` from `@/env.js`, and `assertTestDatabase` from `../test-env.js`.
+- `db.delete(users)` with no `.where(...)` deletes **every row**. That is normally dangerous, and exactly why the guard comes first. Drizzle allows it.
+- Other tables (`cars`, appointments, ...) reference `users` with `onDelete: 'cascade'` in `schema.ts`, so deleting users clears them as well. You don't need to list them.
+- Why delete rows instead of dropping tables: much faster, and the tables stay in place for the next test.
+- Why `db.$client`: drizzle keeps the `pg` pool it was built with there, so the helper doesn't need a second reference to the pool.
+- Each test file gets a fresh module registry, so each file opens its own pool. That's why every file that touches the DB calls `closeDatabase()` in `afterAll` (you will do that in step 7).
+
+Nothing calls these helpers yet. Step 7 wires them in with `beforeEach(resetDatabase)` and `afterAll(closeDatabase)`.
+
+**Check (guard test):** in `test-env.ts`, change the database name in `DATABASE_URL` to `car_service_dev` and run `pnpm --filter backend test`. The run must stop with `Refusing to run: database "car_service_dev" does not end with "_test"`, thrown from `global-setup.ts`, before any connection. Change it back to `car_service_test`.
+
+**Possible errors in this step:**
+
+| You see | Usual cause |
+|---|---|
+| `process.exit unexpectedly called with "1"` from `global-setup.ts` | It imported `@/db/db.js` or `@/env.js`. Use `testEnv` and its own `Pool` |
+| `No file ./drizzle/0002_purple_famine.sql found` | Step 5 files missing, or the wrong working directory |
+| `ECONNREFUSED 127.0.0.1:5433` | `pnpm --filter backend test:db:up` wasn't run |
+| `type "user_roles" already exists` | The Postgres container has old state from a manual attempt. `test:db:down`, then `test:db:up`, for a clean DB |
+| The run hangs after the tests finish | A pool is still open: `pool.end()` missing in global setup, or `closeDatabase()` not called yet |
+
 ### Mistakes caught so far
 
 | What happened | Cause | Fix |
@@ -506,6 +649,7 @@ The container is named `api-postgres-test-1`, from the folder name (`api`), the 
 | `Invalid URL` | `DATABASE_URL` had no protocol, user or password | Use the full `postgresql://...` string |
 | `env.ts` would exit with "Must be 44 chars long" | The fake secrets had 40 characters | Make them at least 44 |
 | `No test suite found in file` | The test file was empty, with no `it(...)` | Write at least one test |
+| `git diff` on `_journal.json` showed 59 lines | The editor's Prettier re-indented the JSON to 4 spaces. `git diff -w` was empty | `git restore` the file |
 
 ## Tips for your first tests
 
