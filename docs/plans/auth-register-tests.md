@@ -157,7 +157,7 @@ Run commands from the repo root. "(you)" marks checks only you can run.
 
 ### 7. Happy path (S1–S7)
 
-- [ ] `tests/helpers/auth.ts` exports two helpers:
+- [x] `tests/helpers/auth.ts` exports two helpers:
   - `buildRegisterPayload(overrides?)`, typed with `RegisterSchema` from `@packages/types/auth`. Fixed defaults such as `test.user@example.com` are fine, because every test starts with an empty table.
   - `postRegister(body)`, which returns `request(app).post('/api/auth/register').send(body)`.
 - [ ] `tests/auth/register.test.ts`: `beforeEach(resetDatabase)`, `afterAll(closeDatabase)`, one `describe` per group, and tests S1–S7. Check: all pass. Then temporarily change `res.status(201)` to `200` in `auth-controller.ts`, watch S1 fail, and revert.
@@ -165,7 +165,7 @@ Run commands from the repo root. "(you)" marks checks only you can run.
 
 ### 8. Validation (V1–V4)
 
-- [ ] Write V1–V4, using `it.each` for V2. Check: all pass, and V4 asserts that `await db.$count(users)` is `0`.
+- [x] Write V1–V4, using `it.each` for V2. Check: all pass, and V4 asserts that `await db.$count(users)` is `0`.
 - Hint: to leave a field out, destructure it away: `const { email, ...withoutEmail } = buildRegisterPayload()`.
 
 ### 9. Conflicts (C1–C3)

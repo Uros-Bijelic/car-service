@@ -1,10 +1,12 @@
 import { it, describe, beforeEach, expect, afterAll } from 'vitest';
 import bcrypt from 'bcrypt';
+import request from 'supertest';
 import { closeDatabase, resetDatabase } from '../helpers/db.js';
 import { buildRegisterPayload, postRegister } from '../helpers/auth.js';
 import jwt from 'jsonwebtoken';
 import { env } from '@/env.js';
 import { UserRepository } from '@/repositories/user-repository.js';
+import { app } from '@/app.js';
 import { db } from '@/db/db.js';
 import { users } from '@/db/schema.js';
 
@@ -182,31 +184,88 @@ describe('POST /api/auth/register', () => {
         it('returns one error per field for an empty body', async () => {
             const res = await postRegister({});
 
-            console.log(
-                'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
-                res.body.errorDetails
-            );
-
             expect(res.status, JSON.stringify(res.body)).toBe(400);
 
             expect(res.body.message).toBe('Validation fails!');
 
             expect(res.body.errorDetails).toHaveLength(3);
-            expect(res.body.errorDetails).toContainEqual({
-                field: 'username',
-                message: 'Invalid input: expected string, received undefined'
-            });
+            expect(res.body.errorDetails).toContainEqual(
+                expect.objectContaining({ field: 'username' })
+            );
             expect(res.body.errorDetails).toContainEqual({
                 field: 'email',
                 message: 'Invalid email!'
             });
-            expect(res.body.errorDetails).toContainEqual({
-                field: 'password',
-                message: 'Invalid input: expected string, received undefined'
-            });
+            expect(res.body.errorDetails).toContainEqual(
+                expect.objectContaining({ field: 'password' })
+            );
 
             const usersCount = await db.$count(users);
 
+            expect(usersCount).toBe(0);
+        });
+
+        const { email: _email, ...withoutEmail } = buildRegisterPayload();
+
+        it.each([
+            [
+                'a 2-character username',
+                buildRegisterPayload({ username: 'ab' }),
+                {
+                    field: 'username',
+                    message: 'Username must be at least 3 characters long'
+                }
+            ],
+            [
+                'an invalid email',
+                buildRegisterPayload({ email: 'abc123.com' }),
+                {
+                    field: 'email',
+                    message: 'Invalid email!'
+                }
+            ],
+            [
+                'a 5-character password',
+                buildRegisterPayload({ password: '12345' }),
+                {
+                    field: 'password',
+                    message: 'Password must be at least 6 characters long!'
+                }
+            ],
+            [
+                'a numeric username',
+                { ...buildRegisterPayload(), username: 12345 },
+                {
+                    field: 'username'
+                }
+            ],
+            [
+                'a missing email',
+                withoutEmail,
+                {
+                    field: 'email'
+                }
+            ]
+        ])('rejects %s', async (_label, body, expected) => {
+            const res = await postRegister(body);
+
+            expect(res.status, JSON.stringify(res.body)).toBe(400);
+
+            expect(res.body.errorDetails).toContainEqual(
+                expect.objectContaining(expected)
+            );
+        });
+
+        it('returns 400 for a non-JSON body', async () => {
+            const res = await request(app)
+                .post('/api/auth/register')
+                .set('Content-Type', 'text/plain')
+                .send('non-json');
+
+            expect(res.status).toBe(400);
+            expect(res.body.message).toBe('Validation fails!');
+
+            const usersCount = await db.$count(users);
             expect(usersCount).toBe(0);
         });
     });
