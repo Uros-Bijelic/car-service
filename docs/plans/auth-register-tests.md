@@ -160,7 +160,7 @@ Run commands from the repo root. "(you)" marks checks only you can run.
 - [x] `tests/helpers/auth.ts` exports two helpers:
   - `buildRegisterPayload(overrides?)`, typed with `RegisterSchema` from `@packages/types/auth`. Fixed defaults such as `test.user@example.com` are fine, because every test starts with an empty table.
   - `postRegister(body)`, which returns `request(app).post('/api/auth/register').send(body)`.
-- [ ] `tests/auth/register.test.ts`: `beforeEach(resetDatabase)`, `afterAll(closeDatabase)`, one `describe` per group, and tests S1–S7. Check: all pass. Then temporarily change `res.status(201)` to `200` in `auth-controller.ts`, watch S1 fail, and revert.
+- [x] `tests/auth/register.test.ts`: `beforeEach(resetDatabase)`, `afterAll(closeDatabase)`, one `describe` per group, and tests S1–S7. Check: all pass. Then temporarily change `res.status(201)` to `200` in `auth-controller.ts`, watch S1 fail, and revert.
 - Hint: cookies come from `res.get('Set-Cookie')`, which is an array. Verify tokens with `jwt.verify` from `jsonwebtoken` and the secret from `@/env.js`, not with the app's own `verifyAccessJWT`. That way a bug in the app's helper can't hide itself. For S5, read the row with `UserRepository.findByEmailWithPassword` (`src/repositories/user-repository.ts:90-94`).
 
 ### 8. Validation (V1–V4)
@@ -679,6 +679,6 @@ Nothing calls these helpers yet. Step 7 wires them in with `beforeEach(resetData
 2. The missing `0002_purple_famine` migration. **Resolved:** restore it under the same tag and `when` (step 5). Global setup builds the test DB with `migrate()`.
 3. Who writes the code. **Resolved:** learning mode. Claude gives a hint first, you write the code, and Claude runs the checks.
 4. Gaps found while tracing (G1–G4). **Resolved:** `it.todo` in this branch. The fixes go test-first in a follow-up branch.
-5. The dev DB's migration history. If its `drizzle.__drizzle_migrations` table has only 2 rows (because the `role` column was added another way), the next `pnpm db:migrate` on dev would try to create `user_roles` again and fail. Should we add the missing history row by hand, or fix it another way? This only matters before the next migration on dev; the tests don't depend on it.
-6. `tests/` and `vitest.config.ts` join tsconfig `include` so that `typecheck` and `lint` cover them. As a side effect, `pnpm build` now also emits them into `dist/`. That's fine while `build` and `start` are unused. Should we add a `tsconfig.build.json` later?
-7. Step 11 (the rate-limit test): do it in this branch or in the follow-up?
+5. **Resolved (2026-12-06):** the dev DB's `drizzle.__drizzle_migrations` has 3 rows, and the last has `created_at = 1779280689694`, so the restored `0002` matches what dev already ran. Nothing to fix. Original question: if its `drizzle.__drizzle_migrations` table has only 2 rows (because the `role` column was added another way), the next `pnpm db:migrate` on dev would try to create `user_roles` again and fail. Should we add the missing history row by hand, or fix it another way? This only matters before the next migration on dev; the tests don't depend on it.
+6. **Resolved (2026-12-06):** leave it for later. Add a `tsconfig.build.json` (only `src/**/*`, used by the `build` script) when `build`/`start` are actually used, e.g. before a deploy. Question was: `tests/` and `vitest.config.ts` join tsconfig `include` so that `typecheck` and `lint` cover them. As a side effect, `pnpm build` now also emits them into `dist/`. That's fine while `build` and `start` are unused. Should we add a `tsconfig.build.json` later?
+7. **Resolved (2026-12-06):** step 11 (the rate-limit test, RL1) goes in a follow-up branch, not this one. It stays unticked here.

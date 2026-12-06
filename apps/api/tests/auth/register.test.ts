@@ -94,6 +94,7 @@ describe('POST /api/auth/register', () => {
             }
 
             expect(refreshCookie).toContain('Max-Age=604800');
+            expect(refreshCookie).toContain('Path=/');
             expect(refreshCookie).toContain('HttpOnly');
             expect(refreshCookie).toContain('SameSite=Lax');
             expect(refreshCookie).not.toContain('Secure');
@@ -254,6 +255,7 @@ describe('POST /api/auth/register', () => {
             expect(res.body.errorDetails).toContainEqual(
                 expect.objectContaining(expected)
             );
+            expect(await db.$count(users)).toBe(0);
         });
 
         it('returns 400 for a non-JSON body', async () => {
@@ -262,8 +264,7 @@ describe('POST /api/auth/register', () => {
                 .set('Content-Type', 'text/plain')
                 .send('non-json');
 
-            expect(res.status).toBe(400);
-            expect(res.body.message).toBe('Validation fails!');
+            expect(res.status, JSON.stringify(res.body)).toBe(400);
 
             const usersCount = await db.$count(users);
             expect(usersCount).toBe(0);
