@@ -1,16 +1,14 @@
-import express from 'express';
+import express, { type Express } from 'express';
 import cors from 'cors';
 import helmet from 'helmet';
 import cookieParser from 'cookie-parser';
-import { env } from '../env.js';
 import { authRoutes } from '@/routes/auth-routes.js';
 import { authenticateToken } from '@/middleware/auth.js';
 import { errorHandler } from './errors/error-handler.js';
 import { authLimiter, generalLimiter } from './middleware/rate-limiter.js';
 import type { Request, Response } from 'express';
 
-const app = express();
-const PORT = env.PORT || 8080;
+const app: Express = express();
 
 app.use(
     cors({
@@ -42,6 +40,4 @@ app.use((_req: Request, res: Response) => {
 
 app.use(errorHandler);
 
-app.listen(PORT, () => {
-    console.log(`Server running on port ${PORT}`);
-});
+export { app };

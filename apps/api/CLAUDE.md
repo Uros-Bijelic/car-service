@@ -14,15 +14,18 @@ Run inside `apps/api`, or from the repo root with `pnpm --filter backend <script
 - `pnpm db:generate`: create a migration in `drizzle/` from `src/db/schema.ts`
 - `pnpm db:migrate`: apply migrations. Ask me first; it changes the real database.
 - Don't use `db:push`; it skips migration files.
+- `pnpm test`: run the tests once (needs the test DB, see below). `pnpm test:watch` re-runs on save.
+- `pnpm test:db:up` / `pnpm test:db:down`: start / remove the throwaway Postgres in Docker (`docker-compose.test.yml`, port 5433, in-memory). Start it before `pnpm test`.
 - `pnpm dev` and `pnpm db:studio` are long-running. I run them myself.
 
 `start`, `db:seed` and `db:migrate:debug` are broken: their target files don't exist. Don't use them.
 
-No test suite. An API change is done when `typecheck` and `lint` pass.
+An API change is done when `typecheck`, `lint` and `test` pass.
 
 ## Layout (`src/`)
 
-- `app.ts` — middleware order and route mounting (order matters, see below)
+- `server.ts` — starts the server (`app.listen`); the `dev` script runs it
+- `app.ts` — builds and exports `app`: middleware order and route mounting (order matters, see below). It never listens, so tests can import it
 - `di.ts` — manual wiring: repository(`db`) → service → controller
 - `routes/` → `controllers/` → `services/` → `repositories/`
 - `db/schema.ts` (Drizzle schema), `db/db.ts`
@@ -32,6 +35,7 @@ No test suite. An API change is done when `typecheck` and `lint` pass.
 - `types/express.d.ts` — augments `req.user`
 - `../env.ts` (outside `src/`) — Zod-validated env, imported as `@/env.js`; process exits if invalid
 - `docs/` — background write-ups on auth flow, error flow, rate limiting
+- `../tests/` (outside `src/`) — Vitest + supertest integration tests against the real Postgres in `docker-compose.test.yml`. `setup.ts` sets the test env and mocks Redis and the rate limiters; `global-setup.ts` migrates the test DB once per run; `helpers/` has `resetDatabase` and request builders; `test-env.ts` holds the fake env and the guard that refuses any DB that isn't local and named `*_test`
 
 ## Adding a feature
 
