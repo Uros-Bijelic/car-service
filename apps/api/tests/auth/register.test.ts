@@ -269,6 +269,65 @@ describe('POST /api/auth/register', () => {
             expect(usersCount).toBe(0);
         });
     });
+
+    describe('conflicts (409)', () => {
+        it('returns 409 when the email is already taken', async () => {
+            const payload = buildRegisterPayload();
+
+            const res = await postRegister(payload);
+
+            expect(res.status, JSON.stringify(res.body)).toBe(201);
+
+            const conflictPayload = buildRegisterPayload({
+                username: 'other-username'
+            });
+
+            const conflictRes = await postRegister(conflictPayload);
+
+            expect(conflictRes.status, JSON.stringify(conflictRes.body)).toBe(
+                409
+            );
+            expect(conflictRes.body.message).toBe('Account already exists');
+            expect(await db.$count(users)).toBe(1);
+        });
+
+        it('returns 409 when the username is already taken', async () => {
+            const payload = buildRegisterPayload();
+
+            const res = await postRegister(payload);
+
+            expect(res.status, JSON.stringify(res.body)).toBe(201);
+
+            const conflictPayload = buildRegisterPayload({
+                email: 'test@test.com'
+            });
+
+            const conflictRes = await postRegister(conflictPayload);
+
+            expect(conflictRes.status, JSON.stringify(conflictRes.body)).toBe(
+                409
+            );
+            expect(conflictRes.body.message).toBe('Account already exists');
+            expect(await db.$count(users)).toBe(1);
+        });
+
+        it('creates one account when two identical requests arrive at once', async () => {
+            const payload = buildRegisterPayload();
+
+            const responses = await Promise.all([
+                postRegister(payload),
+                postRegister(payload)
+            ]);
+
+            const statuses = responses.map((r) => r.status).sort();
+
+            expect(
+                statuses,
+                JSON.stringify(responses.map((r) => r.body))
+            ).toEqual([201, 409]);
+            expect(await db.$count(users)).toBe(1);
+        });
+    });
 });
 // Validation, 400 { message: 'Validation fails!', errorDetails } (step 8)
 
