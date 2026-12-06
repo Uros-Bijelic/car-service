@@ -24,5 +24,19 @@ describe('Register page', () => {
                 screen.getByRole('button', { name: 'Register' })
             ).toBeEnabled();
         });
+
+        it('opens the login page when the user clicks the login link', async () => {
+            const { user } = renderRegisterPage();
+
+            await user.click(
+                screen.getByRole('link', {
+                    name: 'Have an account? Go to Login page.'
+                })
+            );
+
+            expect(
+                await screen.findByRole('heading', { name: 'Login page stub' })
+            ).toBeInTheDocument();
+        });
     });
 });
