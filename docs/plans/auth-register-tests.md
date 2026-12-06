@@ -170,12 +170,12 @@ Run commands from the repo root. "(you)" marks checks only you can run.
 
 ### 9. Conflicts (C1–C3)
 
-- [ ] Write C1–C3. Check: all pass, and three runs in a row give the same result (C3 depends on timing).
+- [x] Write C1–C3. Check: all pass, and three runs in a row give the same result (C3 depends on timing).
 - Hint: for C3, run two `postRegister` calls with `Promise.all`, and sort the two status codes before comparing them. Assert only the status codes. Depending on timing, the 409 comes either from the service ('Account already exists') or from the DB constraint ('Resource already exists').
 
 ### 10. Known gaps (G1–G4)
 
-- [ ] Add `describe('known gaps')` with one `it.todo` for each gap. Check: the summary shows 4 todo and 0 failed.
+- [x] Add `describe('known gaps')` with one `it.todo` for each gap. Check: the summary shows 4 todo and 0 failed.
 
 ### 11. Stretch: rate limit (RL1)
 
@@ -188,7 +188,7 @@ Run commands from the repo root. "(you)" marks checks only you can run.
 
 ### 12. Docs
 
-- [ ] Update `apps/api/CLAUDE.md`:
+- [x] Update `apps/api/CLAUDE.md`:
   - Commands: add `test`, `test:watch`, `test:db:up` and `test:db:down`.
   - Replace "No test suite…" with: done when `typecheck`, `lint` and `test` pass.
   - Layout: add `server.ts` (starts the server), `app.ts` (builds and exports the app) and `tests/` (mocks in `tests/setup.ts`, test DB in `docker-compose.test.yml`).

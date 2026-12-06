@@ -328,24 +328,15 @@ describe('POST /api/auth/register', () => {
             expect(await db.$count(users)).toBe(1);
         });
     });
+
+    describe('known gaps', () => {
+        it.todo(
+            'returns 400 for malformed JSON and 413 for a body over 100 kB'
+        );
+        it.todo(
+            'returns 400 for a username over 50 characters or an email over 255'
+        );
+        it.todo('treats emails as case-insensitive');
+        it.todo('rejects a whitespace-only username');
+    });
 });
-// Validation, 400 { message: 'Validation fails!', errorDetails } (step 8)
-
-// V1 An empty body {} gives one errorDetails entry each for username, email and password.
-// V2 (it.each) A 2-character username, an invalid email and a 5-character password give the exact messages from registerSchema. A numeric username and a missing email give the right field.
-// V3 A non-JSON body (Content-Type: text/plain) gives 400.
-// V4 A rejected request writes nothing: users stays empty (await db.$count(users) is 0).
-// Conflicts, 409 { message: 'Account already exists' } (step 9)
-
-// C1 Same email, different username gives 409, and there's still 1 user.
-// C2 Same username, different email gives 409 with the same message, so the response doesn't reveal which field is taken. Still 1 user.
-// C3 Two identical requests sent at the same time give one 201 and one 409, with 1 user. Use Promise.all and compare the sorted status codes.
-// Known gaps, it.todo (step 10)
-
-// G1 Malformed JSON should give 400 and a body over 100 kB should give 413. Today both return 500.
-// G2 A username over 50 characters or an email over 255 should give 400 from validation. Today Postgres rejects it with 422.
-// G3 Emails should be case-insensitive. Today Ana@example.com and ana@example.com become two accounts.
-// G4 A whitespace-only username should be rejected. Today ' ' returns 201.
-// Stretch (step 11)
-
-// RL1 The 11th register request from one IP within 15 minutes gives 429 { error: 'Too many login attempts. Please wait 15 minutes.' }.
