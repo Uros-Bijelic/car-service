@@ -1,4 +1,4 @@
-import { Spinner } from '@/components/common/Spinner';
+import { Spinner } from '@/components/ui/spinner';
 import { cn } from '@/lib/utils';
 
 type LoadingSpinnerVariant = 'fullscreen' | 'inline' | 'button';
@@ -15,10 +15,7 @@ export default function LoadingSpinner({
     if (variant === 'button') {
         return (
             <span className={cn('inline-flex items-center', className)}>
-                <Spinner
-                    size="sm"
-                    className="border-current/30 border-t-current"
-                />
+                <Spinner size="sm" className="border-current/30 border-t-current" />
                 <span className="sr-only">Loading</span>
             </span>
         );
