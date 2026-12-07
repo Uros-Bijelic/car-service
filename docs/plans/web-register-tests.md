@@ -157,12 +157,12 @@ Run commands from the repo root. "(you)" marks checks only you can run. The hint
 
 ### 1. Branch and baseline
 
-- [ ] Work on `feature/fe/registers-test`, already created from `main`. Check: `pnpm --filter frontend build` and `pnpm --filter frontend lint` pass. Save the output of `ls apps/web/dist/assets` for step 2.
+- [x] Work on `feature/fe/registers-test`, already created from `main`. Check: `pnpm --filter frontend build` and `pnpm --filter frontend lint` pass. Save the output of `ls apps/web/dist/assets` for step 2.
 
 ### 2. Install and configure Vitest
 
-- [ ] `pnpm --filter frontend add -D vitest jsdom @testing-library/react @testing-library/dom @testing-library/user-event @testing-library/jest-dom msw`. Add the scripts `"test": "vitest run"` and `"test:watch": "vitest"`. Check: `pnpm --filter frontend exec vitest --version` prints 5.x.
-- [ ] In `apps/web/vite.config.ts`:
+- [x] `pnpm --filter frontend add -D vitest jsdom @testing-library/react @testing-library/dom @testing-library/user-event @testing-library/jest-dom msw`. Add the scripts `"test": "vitest run"` and `"test:watch": "vitest"`. Check: `pnpm --filter frontend exec vitest --version` prints 5.x.
+- [x] In `apps/web/vite.config.ts`:
   - import `defineConfig` from `vitest/config` instead of `vite`;
   - add a `test` block: `environment: 'jsdom'`, `include: ['tests/**/*.test.{ts,tsx}']`, `setupFiles: ['tests/setup.ts']` and `env: { VITE_BASE_API_URL: 'http://api.test' }`;
   - add `conditions: [...defaultClientConditions]` (imported from `vite`) to `resolve`. J1 needs it.
@@ -171,15 +171,15 @@ Run commands from the repo root. "(you)" marks checks only you can run. The hint
 
 ### 3. Setup file and smoke test (H1)
 
-- [ ] `tests/setup.ts` imports `@testing-library/jest-dom/vitest` and calls `cleanup()` in `afterEach`. `tests/smoke.test.tsx` holds H1. Check: `pnpm --filter frontend test` → 1 file, 1 passed. Then change `'Loading'` to `'Loadin'` in the test, read the failure and revert.
+- [x] `tests/setup.ts` imports `@testing-library/jest-dom/vitest` and calls `cleanup()` in `afterEach`. `tests/smoke.test.tsx` holds H1. Check: `pnpm --filter frontend test` → 1 file, 1 passed. Then change `'Loading'` to `'Loadin'` in the test, read the failure and revert.
 
 ### 4. Render helper, the label fix, R1–R2
 
-- [ ] `tests/helpers/render.tsx` exports `renderRegisterPage()`. It renders the real `Register` at `/register` in a memory router, with stub pages at `/` and `/login`, inside the app's `queryClient`, next to the app's `Toaster`. It returns `{ user }` from `userEvent.setup()`.
-- [ ] `tests/pages/register.test.tsx` with R1. Run it before you touch `RHFInput`. It fails twice, in this order:
+- [x] `tests/helpers/render.tsx` exports `renderRegisterPage()`. It renders the real `Register` at `/register` in a memory router, with stub pages at `/` and `/login`, inside the app's `queryClient`, next to the app's `Toaster`. It returns `{ user }` from `userEvent.setup()`.
+- [x] `tests/pages/register.test.tsx` with R1. Run it before you touch `RHFInput`. It fails twice, in this order:
   1. `TypeError: window.matchMedia is not a function`: add the `matchMedia` stub to `tests/setup.ts`.
   2. `Unable to find an accessible element with the role "textbox" and name "Username"`: this one is the real bug.
-- [ ] Fix `RHFInput` (Open decision 2) in its own commit: give the input an id from `useId()` and the label a matching `htmlFor`; a caller's own `id` wins. Then add R2. Check: 2 files, 3 passed. (you) On `/register` and `/login`, clicking a label puts the cursor in its field.
+- [x] Fix `RHFInput` (Open decision 2) in its own commit: give the input an id from `useId()` and the label a matching `htmlFor`; a caller's own `id` wins. Then add R2. Check: 2 files, 3 passed. (you) On `/register` and `/login`, clicking a label puts the cursor in its field.
 
 ### 5. MSW and validation (V1–V4)
 
@@ -661,11 +661,17 @@ describe('known gaps', () => {
 
 ### Step notes
 
-Filled in after each step passes its check: the final code and anything that went wrong. Nothing yet.
+Filled in after each step passes its check: the final code and anything that went wrong.
+
+- **Step 2.** The config is in `apps/web/vite.config.ts`. The built asset names didn't change.
+- **Step 3.** The code is in `tests/setup.ts` and `tests/smoke.test.tsx`. A test with JSX must be named `.tsx`; in a `.ts` file TypeScript reads `<LoadingSpinner />` as a type assertion.
+- **Step 4.** The code is in `tests/helpers/render.tsx`, `tests/pages/register.test.tsx` and `RHFInput.tsx`. In `{ name: 'Username' }`, `name` is the accessible name (here the label text), not the input's `name` attribute.
 
 ### Mistakes caught so far
 
-None yet.
+- `getAllByRole` returns an array, so it doesn't work with `toBeInTheDocument()`. Use `getByRole` for one element.
+- `getByRole('button')` without a name passes only while the page has one button.
+- A `Spinner` file move slipped into the branch and was undone: unrelated changes go in their own branch.
 
 ## Tips for the register suite
 

@@ -1,6 +1,35 @@
 import { screen } from '@testing-library/react';
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import { renderRegisterPage } from '../helpers/render';
+import { buildAuthResponse, REGISTER_URL } from '../fixtures/auth';
+import { server } from '../msw/server';
+import { HttpResponse, http } from 'msw';
+import type { UserEvent } from '@testing-library/user-event';
+
+type RegisterValues = { username: string; email: string; password: string };
+
+const fillAndSubmit = async (
+    user: UserEvent,
+    overrides: Partial<RegisterValues> = {}
+) => {
+    const values = {
+        username: 'test-user',
+        email: 'test.user@example.com',
+        password: 'password123',
+        ...overrides // a row's value replaces the default
+    };
+    await user.type(
+        screen.getByRole('textbox', { name: 'Username' }),
+        values.username
+    );
+    await user.type(
+        screen.getByRole('textbox', { name: 'Email' }),
+        values.email
+    );
+    await user.type(screen.getByLabelText('Password'), values.password);
+
+    await user.click(screen.getByRole('button', { name: 'Register' }));
+};
 
 describe('Register page', () => {
     describe('render', () => {
@@ -36,6 +65,109 @@ describe('Register page', () => {
 
             expect(
                 await screen.findByRole('heading', { name: 'Login page stub' })
+            ).toBeInTheDocument();
+        });
+    });
+    describe('validation', () => {
+        it('shows all three messages and sends nothing when the form is empty', async () => {
+            const register = vi.fn(() =>
+                HttpResponse.json(buildAuthResponse(), { status: 201 })
+            );
+            server.use(http.post(REGISTER_URL, register));
+            const { user } = renderRegisterPage();
+
+            await user.click(screen.getByRole('button', { name: 'Register' }));
+
+            expect(
+                await screen.findByText(
+                    'Username must be at least 3 characters long'
+                )
+            ).toBeInTheDocument();
+
+            expect(screen.getByText('Invalid email!')).toBeInTheDocument();
+            expect(
+                screen.getByText('Password must be at least 6 characters long!')
+            ).toBeInTheDocument();
+
+            expect(screen.getAllByRole('alert')).toHaveLength(3);
+
+            expect(
+                screen.getByRole('textbox', { name: 'Username' })
+            ).toHaveAttribute('aria-invalid', 'true');
+            expect(
+                screen.getByRole('textbox', { name: 'Email' })
+            ).toHaveAttribute('aria-invalid', 'true');
+            expect(screen.getByLabelText('Password')).toHaveAttribute(
+                'aria-invalid',
+                'true'
+            );
+            expect(
+                screen.getByRole('textbox', { name: 'Username' })
+            ).toHaveFocus();
+            expect(register).not.toHaveBeenCalled();
+        });
+        it.each([
+            [
+                'a 2-character username',
+                { username: 'ab' },
+                'Username must be at least 3 characters long'
+            ],
+            [
+                'an email without a dot in the domain',
+                { email: 'user@localhost' },
+                'Invalid email!'
+            ],
+            [
+                'a 5-character password',
+                { password: '12345' },
+                'Password must be at least 6 characters long!'
+            ]
+        ])(
+            'shows only the message for %s',
+            async (_label, overrides, message) => {
+                const register = vi.fn(() =>
+                    HttpResponse.json(buildAuthResponse(), { status: 201 })
+                );
+                server.use(http.post(REGISTER_URL, register));
+                const { user } = renderRegisterPage();
+
+                await fillAndSubmit(user, overrides);
+
+                expect(await screen.findByRole('alert')).toHaveTextContent(
+                    message
+                );
+                expect(screen.getAllByRole('alert')).toHaveLength(1);
+
+                expect(register).not.toHaveBeenCalled();
+            }
+        );
+        it('removes the username message once the user types a valid username', async () => {
+            const { user } = renderRegisterPage();
+
+            await user.click(screen.getByRole('button', { name: 'Register' }));
+
+            expect(
+                await screen.findByText(
+                    'Username must be at least 3 characters long'
+                )
+            ).toBeInTheDocument();
+
+            await user.type(
+                screen.getByRole('textbox', { name: 'Username' }),
+                'test-user'
+            );
+            expect(
+                screen.getByRole('textbox', { name: 'Username' })
+            ).toHaveAttribute('aria-invalid', 'false');
+            expect(
+                screen.queryByText(
+                    'Username must be at least 3 characters long'
+                )
+            ).not.toBeInTheDocument();
+
+            expect(screen.getByText('Invalid email!')).toBeInTheDocument();
+            expect(
+                screen.getByText('Password must be at least 6 characters long!')
             ).toBeInTheDocument();
         });
     });
