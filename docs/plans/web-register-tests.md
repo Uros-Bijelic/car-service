@@ -114,7 +114,7 @@ Branch `feature/fe/registers-test`, base `main` (which already has the API regis
   - V1 Submitting the empty form shows exactly three alerts: "Username must be at least 3 characters long", "Invalid email!" and "Password must be at least 6 characters long!". All three fields have `aria-invalid="true"`, focus moves to Username, and no request is sent.
   - V2 (`it.each`) One bad field, with the other two valid, shows exactly one alert with that field's message and sends no request: a 2-character username (`ab`); `user@localhost`, which passes the browser's email check but fails Zod's; a 5-character password (`12345`).
   - V3 After V1's errors, typing a valid username removes its message and sets its `aria-invalid` to `"false"`. The email and password messages stay.
-  - V4 An address the browser rejects (`not-an-email`) is never sent. The field is invalid; after the user corrects it and submits again, exactly one request goes out, with the corrected address. Today the browser stops the bad address before Zod runs, so "Invalid email!" doesn't appear (G1).
+  - V4 was dropped: for `not-an-email` the browser's own `type="email"` check blocks the form, so it tested little of our code. G1 records the related gap.
 - **Success (201).** The register handler answers 201 with `buildAuthResponse()`.
   - S1 Exactly one `POST http://api.test/api/auth/register`, with `Content-Type: application/json` and the JSON body exactly `{ username, email, password }`.
   - S2 The user lands on `/` (a stub page) and sees "Account created successfully!".
@@ -181,32 +181,31 @@ Run commands from the repo root. "(you)" marks checks only you can run. The hint
   2. `Unable to find an accessible element with the role "textbox" and name "Username"`: this one is the real bug.
 - [x] Fix `RHFInput` (Open decision 2) in its own commit: give the input an id from `useId()` and the label a matching `htmlFor`; a caller's own `id` wins. Then add R2. Check: 2 files, 3 passed. (you) On `/register` and `/login`, clicking a label puts the cursor in its field.
 
-### 5. MSW and validation (V1–V4)
+### 5. MSW and validation (V1–V3)
 
-- [ ] `tests/msw/server.ts` exports `server = setupServer()`, with no handlers. `tests/setup.ts` starts it in `beforeAll` with `{ onUnhandledFrame: 'error' }`, calls `server.resetHandlers()` in `afterEach` and `server.close()` in `afterAll`. `tests/fixtures/auth.ts` exports `REGISTER_URL`, `REFRESH_URL` and `buildAuthResponse()`.
-- [ ] V1–V4, with `it.each` for V2. V1 and V2 register a handler made with `vi.fn` and expect it not to be called. Check: 2 files, 9 passed.
-- Optional: add `noValidate` to the `<form>` in `Register.tsx`. V4 still passes, because Zod now blocks the address instead. Revert.
+- [x] `tests/msw/server.ts` exports `server = setupServer()`, with no handlers. `tests/setup.ts` starts it in `beforeAll` with `{ onUnhandledFrame: 'error' }`, calls `server.resetHandlers()` in `afterEach` and `server.close()` in `afterAll`. `tests/fixtures/auth.ts` exports `REGISTER_URL`, `REFRESH_URL` and `buildAuthResponse()`.
+- [x] V1–V3, with `it.each` for V2. V1 and V2 register a handler made with `vi.fn` and expect it not to be called. Check: 2 files, 8 passed.
 
 ### 6. Success (S1–S5)
 
-- [ ] `tests/setup.ts` also resets app state in `afterEach`: `setAccessToken(null)` and `queryClient.clear()`. Then write S1–S5. Check: 14 passed. Then delete `setAccessToken(data.accessToken);` in `use-register-user.ts`: only S3 fails. Revert.
+- [x] `tests/setup.ts` also resets app state in `afterEach`: `setAccessToken(null)` and `queryClient.clear()`. Then write S1–S5. Check: 13 passed. Then delete `setAccessToken(data.accessToken);` in `use-register-user.ts`: only S3 fails. Revert.
 - Optional: in `packages/types/auth.ts`, change the username's `min(3,` to `min(4,`: only S5 fails. Revert at once, because the API validates with the same schema.
 
 ### 7. Pending (P1)
 
-- [ ] P1, with a handler that waits for a promise the test resolves. Check: 15 passed. Then delete `disabled={isPending}` from the button in `Register.tsx`: P1 fails. Revert.
+- [ ] P1, with a handler that waits for a promise the test resolves. Check: 14 passed. Then delete `disabled={isPending}` from the button in `Register.tsx`: P1 fails. Revert.
 
 ### 8. Errors (E1–E3)
 
-- [ ] E1, E2 with `it.each`, and E3. Check: 20 passed. Then delete the `onError` handler in `use-register-user.ts`: E1, the three E2 rows and E3 fail (5 tests). Revert.
+- [ ] E1, E2 with `it.each`, and E3. Check: 19 passed. Then delete the `onError` handler in `use-register-user.ts`: E1, the three E2 rows and E3 fail (5 tests). Revert.
 
 ### 9. Journey (J1)
 
-- [ ] `tests/journeys/register-journey.test.tsx` with J1. Check: 3 files, 21 passed, in five runs in a row. Then delete the `conditions` line from `vite.config.ts`: J1 fails, and `<Navigate> may be used only in the context of a <Router> component.` is printed. Revert.
+- [ ] `tests/journeys/register-journey.test.tsx` with J1. Check: 3 files, 20 passed, in five runs in a row. Then delete the `conditions` line from `vite.config.ts`: J1 fails, and `<Navigate> may be used only in the context of a <Router> component.` is printed. Revert.
 
 ### 10. Known gaps (G1–G5)
 
-- [ ] A `describe('known gaps')` with one `it.todo` each for G1–G4 in `register.test.tsx`, and for G5 in the journey file. Check: 21 passed, 5 todo, 0 failed.
+- [ ] A `describe('known gaps')` with one `it.todo` each for G1–G4 in `register.test.tsx`, and for G5 in the journey file. Check: 20 passed, 5 todo, 0 failed.
 
 ### 11. Docs
 
@@ -219,7 +218,7 @@ Run commands from the repo root. "(you)" marks checks only you can run. The hint
 
 ### Verification (end to end)
 
-1. `pnpm --filter frontend test`: 3 files, 21 passed, 5 todo.
+1. `pnpm --filter frontend test`: 3 files, 20 passed, 5 todo.
 2. `pnpm --filter frontend build` and `pnpm --filter frontend lint`.
 3. `git diff main...HEAD -- apps/web/src packages` shows only `RHFInput.tsx`, and `git status` shows no mutation-check edits left in `apps/web/src` or `packages`.
 4. (you) Start the API and web dev servers. Register a new account with made-up data, try the same email again, log in with the new account, and click each label on `/register` and `/login`.
@@ -241,7 +240,7 @@ All sections are in `web-login-tests.md` → "Learning notes".
 | `user.type` instead of `fireEvent` | "user-event, not fireEvent" | 4–9 |
 | `findBy`, `waitFor`, proving that nothing happened | "Waiting for things that happen later" | 5–9 |
 | MSW instead of mocking the hook or stubbing `fetch` | "Why MSW answers at the network" | 5–9 |
-| `type="email"` and the browser's own check | "The browser checks the email before Zod" | 5 (V2, V4) |
+| `type="email"` and the browser's own check | "The browser checks the email before Zod" | 5 (V2) |
 | The token and `queryClient` shared between tests | "State that outlives a test" | 6 |
 | `resolve.conditions` and the two copies of `react-router` | "Why the journey needs `resolve.conditions`" | 2, 9 |
 | The race after login | "A flaky test that found a bug (G3)" | 9 (G5) |
@@ -532,7 +531,6 @@ it.each([
 ```
 
 - V3: start like V1, then `await user.type(form.username, 'test-user')`. Prove the message is gone with `queryByText(MESSAGES.username)` and `.not.toBeInTheDocument()`, check `form.username` has `aria-invalid="false"`, and find the other two messages with `getByText`.
-- V4: the same as the login plan's V4. Save each request's email in an array (`emails.push(((await request.json()) as RegisterBody).email)` inside the handler), call `fillAndSubmit(user, { email: 'not-an-email' })` and expect `form.email` `toBeInvalid()`. Then `await user.clear(form.email)`, type `test.user@example.com`, click Register, wait for the Home stub, and expect `emails` to equal `['test.user@example.com']`.
 
 #### Step 6: success
 
@@ -699,7 +697,7 @@ The general tips are in `web-login-tests.md` → "Tips for page tests": query li
 1. **Order of the two web branches.** `web-login-tests.md` also adds the web test setup, and its steps aren't started. You're on `feature/fe/registers-test`, created from `main`.
    - a. Register first, with this plan. This branch adds the setup and the label fix. Before the login page branch starts, `web-login-tests.md` is updated: its steps 2 and 3, the setup parts of steps 4–6 and the label fix are already done; it adds `renderLoginPage()` and `LOGIN_URL` to the existing files; and its expected counts change. **Recommended:** the branch already exists, and the review diff holds only web work.
    - b. Login page first. Then this branch is recreated from `main` after the login branch merges, the shared setup steps here are skipped, and the counts here change.
-2. **The label fix in `RHFInput`.** The same choice as the login plan's Open decision 2. **Recommended:** fix it in this branch, as its own commit (step 4). Without it, 19 of the 21 tests can't find the fields by label.
+2. **The label fix in `RHFInput`.** The same choice as the login plan's Open decision 2. **Recommended:** fix it in this branch, as its own commit (step 4). Without it, 18 of the 20 tests can't find the fields by label.
 3. **How to fake the API and where the tests live.** The same choices as the login plan's Open decisions 3 and 4. **Recommended:** MSW at the network, and `apps/web/tests/`, like `apps/api/tests/`.
 4. **E3 (retry after a 409).** It overlaps with E1, which also checks that the fields keep their values, and no mutation check fails E3 alone. **Recommended:** keep it. It's the most common real register failure, and it's the suite's first test where one handler answers two requests differently.
 5. **Gaps G1–G5.** Record all five as `it.todo` here and fix them test-first in a follow-up branch, as in the other plans? G1, G2 and G5 share their fix with the login plan's G1–G3. G3 and G4 are fixed in the shared schema together with the API plan's G4 and G2. **Recommended:** yes. G5 is the one users can notice.

@@ -5,6 +5,7 @@ import { buildAuthResponse, REGISTER_URL } from '../fixtures/auth';
 import { server } from '../msw/server';
 import { HttpResponse, http } from 'msw';
 import type { UserEvent } from '@testing-library/user-event';
+import { getAccessToken } from '@/lib/apiFetch';
 
 type RegisterValues = { username: string; email: string; password: string };
 
@@ -169,6 +170,126 @@ describe('Register page', () => {
             expect(
                 screen.getByText('Password must be at least 6 characters long!')
             ).toBeInTheDocument();
+        });
+    });
+    describe('success', () => {
+        it('goes to the home page and confirms the account was created', async () => {
+            server.use(
+                http.post(REGISTER_URL, () => {
+                    return HttpResponse.json(buildAuthResponse(), {
+                        status: 201
+                    });
+                })
+            );
+            const { user } = renderRegisterPage();
+
+            await fillAndSubmit(user);
+            expect(
+                await screen.findByRole('heading', { name: 'Home page stub' })
+            ).toBeInTheDocument();
+
+            expect(
+                await screen.findByText('Account created successfully!')
+            ).toBeInTheDocument();
+        });
+        it('sends one request with the username, email and password', async () => {
+            const bodies: unknown[] = [];
+            server.use(
+                http.post(REGISTER_URL, async ({ request }) => {
+                    bodies.push(await request.json()); // write down what arrived
+                    return HttpResponse.json(buildAuthResponse(), {
+                        status: 201
+                    });
+                })
+            );
+            const { user } = renderRegisterPage();
+
+            await fillAndSubmit(user);
+
+            expect(
+                await screen.findByRole('heading', { name: 'Home page stub' })
+            ).toBeInTheDocument();
+            expect(bodies).toEqual([
+                {
+                    username: 'test-user',
+                    email: 'test.user@example.com',
+                    password: 'password123'
+                }
+            ]);
+        });
+        it('keeps the access token in memory and out of browser storage', async () => {
+            server.use(
+                http.post(REGISTER_URL, async () => {
+                    return HttpResponse.json(buildAuthResponse(), {
+                        status: 201
+                    });
+                })
+            );
+            const { user } = renderRegisterPage();
+
+            await fillAndSubmit(user);
+
+            expect(
+                await screen.findByRole('heading', { name: 'Home page stub' })
+            ).toBeInTheDocument();
+            expect(getAccessToken()).toBe('test-access-token');
+            const stored =
+                JSON.stringify({ ...localStorage }) +
+                JSON.stringify({ ...sessionStorage });
+            expect(stored).not.toContain('test-access-token');
+        });
+        it('submits the form when the user presses Enter in the password field', async () => {
+            server.use(
+                http.post(REGISTER_URL, async () => {
+                    return HttpResponse.json(buildAuthResponse(), {
+                        status: 201
+                    });
+                })
+            );
+            const { user } = renderRegisterPage();
+
+            await user.type(
+                screen.getByRole('textbox', { name: 'Username' }),
+                'test-user'
+            );
+            await user.type(
+                screen.getByRole('textbox', { name: 'Email' }),
+                'test.user@example.com'
+            );
+            await user.type(
+                screen.getByLabelText('Password'),
+                'password123{Enter}'
+            );
+            expect(
+                await screen.findByRole('heading', { name: 'Home page stub' })
+            ).toBeInTheDocument();
+        });
+
+        it('accepts the shortest allowed username and password', async () => {
+            const bodies: unknown[] = [];
+            server.use(
+                http.post(REGISTER_URL, async ({ request }) => {
+                    // console.log('GET', await request.json());
+                    bodies.push(await request.json());
+                    return HttpResponse.json(buildAuthResponse(), {
+                        status: 201
+                    });
+                })
+            );
+            const { user } = renderRegisterPage();
+            await fillAndSubmit(user, { username: 'abc', password: '123456' });
+
+            expect(
+                await screen.findByRole('heading', { name: 'Home page stub' })
+            ).toBeInTheDocument();
+
+            expect(bodies).toEqual([
+                {
+                    username: 'abc',
+                    email: 'test.user@example.com',
+                    password: '123456'
+                }
+            ]);
         });
     });
 });
