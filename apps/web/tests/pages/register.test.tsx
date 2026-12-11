@@ -397,10 +397,50 @@ describe('Register page', () => {
             await fillAndSubmit(user);
 
             expect(await screen.findByText(message)).toBeInTheDocument();
+        });
+        it('lets the user change a taken email and register', async () => {
+            const emails: string[] = [];
 
-            // 1. render the page and keep `user`
-            // 2. fill in and submit the form
-            // 3. wait for the text in `message`
+            server.use(
+                http.post(REGISTER_URL, async ({ request }) => {
+                    const body = (await request.json()) as RegisterValues;
+                    emails.push(body.email);
+
+                    if (body.email === 'taken@example.com') {
+                        return HttpResponse.json(
+                            { message: 'Account already exists' },
+                            { status: 409 }
+                        );
+                    }
+                    return HttpResponse.json(buildAuthResponse(), {
+                        status: 201
+                    });
+                })
+            );
+            const { user } = renderRegisterPage();
+
+            await fillAndSubmit(user, { email: 'taken@example.com' });
+
+            expect(
+                await screen.findByText('Account already exists')
+            ).toBeInTheDocument();
+
+            await user.clear(screen.getByRole('textbox', { name: 'Email' }));
+            await user.type(
+                screen.getByRole('textbox', { name: 'Email' }),
+                'test.user@example.com'
+            );
+
+            await user.click(screen.getByRole('button', { name: 'Register' }));
+
+            expect(
+                await screen.findByRole('heading', { name: 'Home page stub' })
+            ).toBeInTheDocument();
+
+            expect(emails).toEqual([
+                'taken@example.com',
+                'test.user@example.com'
+            ]);
         });
     });
 });

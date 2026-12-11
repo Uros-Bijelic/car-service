@@ -197,7 +197,7 @@ Run commands from the repo root. "(you)" marks checks only you can run. The hint
 
 ### 8. Errors (E1–E3)
 
-- [ ] E1, E2 with `it.each`, and E3. Check: 19 passed. Then delete the `onError` handler in `use-register-user.ts`: E1, the three E2 rows and E3 fail (5 tests). Revert.
+- [x] E1, E2 with `it.each`, and E3. Check: 19 passed. Then delete the `onError` handler in `use-register-user.ts`: E1, the three E2 rows and E3 fail (5 tests). Revert.
 
 ### 9. Journey (J1)
 
