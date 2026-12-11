@@ -22,10 +22,10 @@ export default function RHFInput({ label, name, ...rest }: Props) {
                     <FieldLabel htmlFor={id}>{label}</FieldLabel>
                     <Input
                         {...field}
-                        id={id}
                         aria-invalid={fieldState.invalid}
                         autoComplete="off"
                         {...rest}
+                        id={id}
                     />
                     {fieldState.invalid && (
                         <FieldError errors={[fieldState.error]} />

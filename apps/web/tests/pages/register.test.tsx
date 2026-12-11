@@ -269,7 +269,6 @@ describe('Register page', () => {
             const bodies: unknown[] = [];
             server.use(
                 http.post(REGISTER_URL, async ({ request }) => {
-                    // console.log('GET', await request.json());
                     bodies.push(await request.json());
                     return HttpResponse.json(buildAuthResponse(), {
                         status: 201
@@ -323,7 +322,7 @@ describe('Register page', () => {
                 await screen.findByRole('heading', {
                     name: 'Home page stub'
                 })
-            );
+            ).toBeInTheDocument();
             expect(register).toHaveBeenCalledTimes(1);
         });
     });
