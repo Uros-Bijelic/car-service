@@ -201,7 +201,7 @@ Run commands from the repo root. "(you)" marks checks only you can run. The hint
 
 ### 9. Journey (J1)
 
-- [ ] `tests/journeys/register-journey.test.tsx` with J1. Check: 3 files, 20 passed, in five runs in a row. Then delete the `conditions` line from `vite.config.ts`: J1 fails, and `<Navigate> may be used only in the context of a <Router> component.` is printed. Revert.
+- [x] `tests/journeys/register-journey.test.tsx` with J1. Check: 3 files, 20 passed, in five runs in a row. Then delete the `conditions` line from `vite.config.ts`: J1 fails, and `<Navigate> may be used only in the context of a <Router> component.` is printed. Revert.
 
 ### 10. Known gaps (G1–G5)
 
