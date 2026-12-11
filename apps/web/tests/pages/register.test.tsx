@@ -193,10 +193,13 @@ describe('Register page', () => {
             ).toBeInTheDocument();
         });
         it('sends one request with the username, email and password', async () => {
+            let contentType: string | null = null;
+
             const bodies: unknown[] = [];
             server.use(
                 http.post(REGISTER_URL, async ({ request }) => {
-                    bodies.push(await request.json()); // write down what arrived
+                    bodies.push(await request.json());
+                    contentType = request.headers.get('Content-Type');
                     return HttpResponse.json(buildAuthResponse(), {
                         status: 201
                     });
@@ -216,6 +219,8 @@ describe('Register page', () => {
                     password: 'password123'
                 }
             ]);
+
+            expect(contentType).toBe('application/json');
         });
         it('keeps the access token in memory and out of browser storage', async () => {
             server.use(
