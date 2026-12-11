@@ -239,13 +239,11 @@ describe('Register page', () => {
             expect(stored).not.toContain('test-access-token');
         });
         it('submits the form when the user presses Enter in the password field', async () => {
-            server.use(
-                http.post(REGISTER_URL, async () => {
-                    return HttpResponse.json(buildAuthResponse(), {
-                        status: 201
-                    });
-                })
+            const register = vi.fn(() =>
+                HttpResponse.json(buildAuthResponse(), { status: 201 })
             );
+            server.use(http.post(REGISTER_URL, register));
+
             const { user } = renderRegisterPage();
 
             await user.type(
@@ -263,6 +261,7 @@ describe('Register page', () => {
             expect(
                 await screen.findByRole('heading', { name: 'Home page stub' })
             ).toBeInTheDocument();
+            expect(register).toHaveBeenCalledTimes(1);
         });
 
         it('accepts the shortest allowed username and password', async () => {
