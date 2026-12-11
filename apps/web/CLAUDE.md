@@ -9,8 +9,10 @@ Run inside `apps/web`, or from the repo root with `pnpm --filter frontend <scrip
 - `pnpm dev` — Vite on `http://localhost:5173` (the only origin the API's CORS allows). Long-running: I run it myself.
 - `pnpm build` — `tsc -b && vite build` (use as the type-check)
 - `pnpm lint`
+- `pnpm test` — Vitest, runs once
+- `pnpm test:watch` — Vitest, re-runs on save
 
-Needs `VITE_BASE_API_URL` in `.env`; `apiFetch` prefixes it to every URL. No test suite. A web change is done when `pnpm build` and `pnpm lint` pass; I check it manually on `http://localhost:5173`.
+Needs `VITE_BASE_API_URL` in `.env`; `apiFetch` prefixes it to every URL. A web change is done when `pnpm build`, `pnpm lint` and `pnpm test` pass; I check it manually on `http://localhost:5173`.
 
 ## Layout (`src/`)
 
@@ -23,6 +25,15 @@ Needs `VITE_BASE_API_URL` in `.env`; `apiFetch` prefixes it to every URL. No tes
 - `components/RHFComponents/` — react-hook-form wrappers (e.g. `RHFInput`)
 - `components/common/` — shared app components
 - `lib/` — `apiFetch.ts`, `query-client.ts`, `utils.ts` (`cn`)
+
+## Tests (`tests/`)
+
+Vitest + React Testing Library in jsdom. MSW answers every API call, so tests don't need the API running.
+
+- `setup.ts` — jest-dom matchers, `matchMedia` stub, MSW server, reset between tests
+- `msw/`, `fixtures/` — fake server and API response data
+- `helpers/` — render helpers
+- `pages/` — one page with stub routes; `journeys/` — the whole app
 
 ## Conventions and gotchas
 

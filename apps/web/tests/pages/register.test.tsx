@@ -443,4 +443,13 @@ describe('Register page', () => {
             ]);
         });
     });
+
+    describe('known gaps', () => {
+        it.todo('shows "Invalid email!" for an address the browser rejects');
+        it.todo('shows a friendly message when the network fails');
+        it.todo('rejects a username of only spaces before sending it');
+        it.todo(
+            'shows a field error for a username over 50 characters before sending it'
+        );
+    });
 });

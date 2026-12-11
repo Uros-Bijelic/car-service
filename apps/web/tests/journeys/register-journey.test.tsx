@@ -6,12 +6,12 @@ import AppProviders from '@/providers/Providers';
 import { server } from '../msw/server';
 import { buildAuthResponse, REFRESH_URL, REGISTER_URL } from '../fixtures/auth';
 
-describe('register yourney', () => {
+describe('register journey', () => {
     it('lets a new visitor create an account and reach Home', async () => {
         server.use(
             http.post(REFRESH_URL, () => {
                 return HttpResponse.json(
-                    { message: 'Refresh token is mmissing' },
+                    { message: 'Refresh token is missing' },
                     { status: 401 }
                 );
             }),
@@ -48,5 +48,8 @@ describe('register yourney', () => {
                 screen.getByRole('button', { name: 'Open menu' })
             ).toBeInTheDocument();
         });
+    });
+    describe('known gaps', () => {
+        it.todo('never passes through /login after register');
     });
 });

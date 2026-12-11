@@ -205,11 +205,11 @@ Run commands from the repo root. "(you)" marks checks only you can run. The hint
 
 ### 10. Known gaps (G1–G5)
 
-- [ ] A `describe('known gaps')` with one `it.todo` each for G1–G4 in `register.test.tsx`, and for G5 in the journey file. Check: 20 passed, 5 todo, 0 failed.
+- [x] A `describe('known gaps')` with one `it.todo` each for G1–G4 in `register.test.tsx`, and for G5 in the journey file. Check: 20 passed, 5 todo, 0 failed.
 
 ### 11. Docs
 
-- [ ] Update `apps/web/CLAUDE.md`:
+- [x] Update `apps/web/CLAUDE.md`:
   - Commands: add `pnpm test` and `pnpm test:watch`.
   - Replace "No test suite. A web change is done when `pnpm build` and `pnpm lint` pass" with: done when `build`, `lint` and `test` pass. Keep the manual check.
   - Layout: add `../tests/` (outside `src/`). Vitest + Testing Library in jsdom; MSW answers every API call; `setup.ts` holds jest-dom, the `matchMedia` stub, the MSW server and the resets; `helpers/` and `fixtures/` hold the render helper and the API response builders.
