@@ -1,4 +1,4 @@
-import { screen } from '@testing-library/react';
+import { screen, waitFor } from '@testing-library/react';
 import { describe, it, expect, vi } from 'vitest';
 import { renderRegisterPage } from '../helpers/render';
 import { buildAuthResponse, REGISTER_URL } from '../fixtures/auth';
@@ -290,6 +290,41 @@ describe('Register page', () => {
                     password: '123456'
                 }
             ]);
+        });
+    });
+    describe('pending', () => {
+        it('disables the button while waiting, so the form is sent only once', async () => {
+            let release!: () => void;
+
+            const gate = new Promise<void>((resolve) => {
+                release = resolve;
+            });
+            const register = vi.fn(async () => {
+                await gate;
+                return HttpResponse.json(buildAuthResponse(), { status: 201 });
+            });
+            server.use(http.post(REGISTER_URL, register));
+
+            const { user } = renderRegisterPage();
+
+            const registerButton = screen.getByRole('button', {
+                name: 'Register'
+            });
+
+            await fillAndSubmit(user);
+
+            await waitFor(() => expect(registerButton).toBeDisabled());
+
+            await user.click(registerButton);
+
+            release();
+
+            expect(
+                await screen.findByRole('heading', {
+                    name: 'Home page stub'
+                })
+            );
+            expect(register).toHaveBeenCalledTimes(1);
         });
     });
 });

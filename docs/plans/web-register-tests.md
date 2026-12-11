@@ -193,7 +193,7 @@ Run commands from the repo root. "(you)" marks checks only you can run. The hint
 
 ### 7. Pending (P1)
 
-- [ ] P1, with a handler that waits for a promise the test resolves. Check: 14 passed. Then delete `disabled={isPending}` from the button in `Register.tsx`: P1 fails. Revert.
+- [x] P1, with a handler that waits for a promise the test resolves. Check: 14 passed. Then delete `disabled={isPending}` from the button in `Register.tsx`: P1 fails. Revert.
 
 ### 8. Errors (E1–E3)
 
