@@ -1,4 +1,4 @@
-import { screen, waitFor } from '@testing-library/react';
+import { screen, waitFor, within } from '@testing-library/react';
 import { describe, it, expect, vi } from 'vitest';
 import { renderRegisterPage } from '../helpers/render';
 import { buildAuthResponse, REGISTER_URL } from '../fixtures/auth';
@@ -318,7 +318,13 @@ describe('Register page', () => {
 
             await waitFor(() => expect(registerButton).toBeDisabled());
 
+            expect(
+                within(registerButton).getByRole('status', { name: 'Loading' })
+            ).toBeInTheDocument();
+
             await user.click(registerButton);
+
+            await user.type(screen.getByLabelText('Password'), '{Enter}');
 
             release();
 
