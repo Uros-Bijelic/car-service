@@ -327,4 +327,80 @@ describe('Register page', () => {
             expect(register).toHaveBeenCalledTimes(1);
         });
     });
+    describe('errors', () => {
+        it('shows the server message and keeps the form filled when the account exists', async () => {
+            server.use(
+                http.post(REGISTER_URL, () =>
+                    HttpResponse.json(
+                        { message: 'Account already exists' },
+                        { status: 409 }
+                    )
+                )
+            );
+            const { user } = renderRegisterPage();
+
+            await fillAndSubmit(user);
+
+            expect(
+                await screen.findByText('Account already exists')
+            ).toBeInTheDocument();
+            expect(
+                await screen.findByRole('heading', { name: 'Register' })
+            ).toBeInTheDocument();
+
+            expect(
+                screen.getByRole('textbox', { name: 'Username' })
+            ).toHaveValue('test-user');
+            expect(screen.getByLabelText('Password')).toHaveValue(
+                'password123'
+            );
+            expect(screen.getByRole('textbox', { name: 'Email' })).toHaveValue(
+                'test.user@example.com'
+            );
+            expect(
+                screen.getByRole('button', { name: 'Register' })
+            ).toBeEnabled();
+            expect(getAccessToken()).toBeNull();
+        });
+        it.each([
+            [
+                'too many attempts',
+                () =>
+                    HttpResponse.json(
+                        {
+                            error: 'Too many login attempts. Please wait 15 minutes.'
+                        },
+                        { status: 429 }
+                    ),
+                'Too many login attempts. Please wait 15 minutes.'
+            ],
+            [
+                'a value that is too long',
+                () =>
+                    HttpResponse.json(
+                        { message: 'Value exceeds maximum length' },
+                        { status: 422 }
+                    ),
+                'Value exceeds maximum length'
+            ],
+            [
+                'a server crash',
+                () =>
+                    new HttpResponse('Internal Server Error', { status: 500 }),
+                'Something went wrong!'
+            ]
+        ])('shows a message for %s', async (_label, answer, message) => {
+            server.use(http.post(REGISTER_URL, answer));
+
+            const { user } = renderRegisterPage();
+
+            await fillAndSubmit(user);
+
+            expect(await screen.findByText(message)).toBeInTheDocument();
+
+            // 1. render the page and keep `user`
+            // 2. fill in and submit the form
+            // 3. wait for the text in `message`
+        });
+    });
 });
